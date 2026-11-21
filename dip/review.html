@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Review</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dde1e6;
+    --accent: #1f5fbf; --review: #c77700; --review-bg: #fff4e0; --ok: #1d7a46; --ok-bg: #e6f4ec;
+    --bad: #b3261e; --box-auto: rgba(29, 122, 70, .18); --box-review: rgba(199, 119, 0, .30);
+    --focus: #1f5fbf;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121417; --panel: #1b1e23; --ink: #e8eaed; --muted: #9aa3ae; --line: #2e333a;
+      --accent: #7aa7ff; --review: #ffb347; --review-bg: #3a2a10; --ok: #5fd08f; --ok-bg: #12301f;
+      --bad: #ff8a80; --box-auto: rgba(95, 208, 143, .18); --box-review: rgba(255, 179, 71, .32); --focus: #7aa7ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", Tahoma, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, button { font: inherit; color: inherit; }
+  input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #status { color: var(--muted); }
+  main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 420px; height: calc(100vh - 53px); }
+  nav, #fields { overflow: auto; background: var(--panel); }
+  nav { border-right: 1px solid var(--line); }
+  nav h2, #fields h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 12px 6px; }
+  nav ul { list-style: none; margin: 0; padding: 0 6px 12px; }
+  nav button { width: 100%; text-align: start; border: 0; border-radius: 6px; display: flex; justify-content: space-between; gap: 8px; padding: 7px 8px; }
+  nav button[aria-current="true"] { background: var(--bg); font-weight: 600; }
+  .badge { border-radius: 999px; padding: 0 8px; font-size: 12px; background: var(--review-bg); color: var(--review); white-space: nowrap; }
+  .badge.done { background: var(--ok-bg); color: var(--ok); }
+  #pages { overflow: auto; padding: 16px; }
+  .page { position: relative; margin: 0 auto 16px; max-width: 900px; box-shadow: 0 1px 4px rgba(0,0,0,.15); background: #fff; }
+  .page img { display: block; width: 100%; height: auto; }
+  /* Outlines only, so the page stays readable. Auto-accepted fields show a box only while selected. */
+  .box { position: absolute; border-radius: 3px; border: 2px solid var(--review); cursor: pointer; display: none; }
+  .box.review { display: block; }
+  .box.selected { display: block; border-color: var(--accent); border-width: 3px; }
+  #fields { border-left: 1px solid var(--line); padding-bottom: 24px; }
+  .field { margin: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .field.review { border-color: var(--review); background: var(--review-bg); }
+  .field.selected { box-shadow: 0 0 0 2px var(--accent); }
+  .field label { display: block; font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+  .field .row { display: flex; gap: 6px; margin-top: 4px; }
+  .field input { flex: 1; min-width: 0; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .meta .st-corrected, .meta .st-accepted { color: var(--ok); font-weight: 600; }
+  .err { color: var(--bad); font-size: 12px; margin-top: 4px; }
+  details summary { cursor: pointer; margin: 12px 12px 6px; color: var(--muted); }
+  .empty { color: var(--muted); padding: 24px; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    nav, #fields { border: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Field review</h1>
+  <form id="upload">
+    <label for="file">PDF</label>
+    <input id="file" type="file" accept="application/pdf" required>
+    <label for="schema">Schema</label>
+    <input id="schema" type="text" value="schemas.invoice:Invoice" size="24">
+    <button class="primary" type="submit">Extract</button>
+  </form>
+  <span id="status" role="status" aria-live="polite"></span>
+</header>
+<main>
+  <nav aria-label="Documents">
+    <h2>Documents</h2>
+    <ul id="docs"></ul>
+  </nav>
+  <section id="pages" aria-label="Pages"><p class="empty">Pick a document or upload a PDF.</p></section>
+  <section id="fields" aria-label="Fields"></section>
+</main>
+<script>
+const DPI = 110;                        // must match REVIEW_DPI in dip/api.py
+const $ = (s) => document.querySelector(s);
+let doc = null, selected = null, docs = [];
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) n.append(k);     // strings become text nodes: no HTML injection
+  return n;
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+  if (!r.ok) throw new Error(body?.detail ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)) : r.statusText);
+  return body;
+}
+
+async function loadDocs() {
+  docs = await api("/documents");
+  $("#docs").replaceChildren(...docs.map(d => el("li", {},
+    el("button", { "aria-current": doc?.id === d.id ? "true" : "false", onclick: () => openDoc(d.id) },
+      el("span", {}, d.filename),
+      el("span", { class: "badge" + (d.needs_review ? "" : " done") }, d.needs_review ? `${d.needs_review} to review` : "done")))));
+}
+
+async function openDoc(id) {
+  doc = await api(`/documents/${id}`);
+  selected = null;
+  await loadDocs(); renderPages(); renderFields();
+  const first = document.querySelector(".field.review input");
+  if (first) first.focus();
+}
+
+function renderPages() {
+  const pages = [];
+  for (let p = 0; p < doc.pages; p++) {
+    const img = el("img", { src: `/documents/${doc.id}/pages/${p}.png`, alt: `Page ${p + 1} of ${doc.filename}` });
+    const wrap = el("div", { class: "page", "data-page": p }, img);
+    img.addEventListener("load", () => {
+      const s = DPI / 72;
+      for (const f of doc.fields.filter(f => f.page === p && f.bbox)) {
+        const [x0, y0, x1, y1] = f.bbox;
+        wrap.append(el("div", {
+          class: "box" + (f.status === "review" ? " review" : ""), "data-id": f.id, title: f.path,
+          style: `left:${x0 * s / img.naturalWidth * 100}%;top:${y0 * s / img.naturalHeight * 100}%;` +
+                 `width:${(x1 - x0) * s / img.naturalWidth * 100}%;height:${(y1 - y0) * s / img.naturalHeight * 100}%`,
+          onclick: () => select(f.id, true),
+        }));
+      }
+      markSelected();
+    });
+    pages.push(wrap);
+  }
+  $("#pages").replaceChildren(...pages);
+}
+
+function fieldCard(f) {
+  const input = el("input", { type: "text", dir: "auto", value: f.value ?? "", id: `f${f.id}`, "aria-describedby": `m${f.id}` });
+  const save = el("button", { type: "submit", class: "primary", disabled: true }, "Save fix");
+  const accept = el("button", { type: "button", onclick: () => submit(f, f.value) }, "Accept");
+  const err = el("div", { class: "err", role: "alert", id: `e${f.id}` });
+  input.addEventListener("input", () => { save.disabled = input.value.trim() === (f.value ?? ""); });
+  input.addEventListener("focus", () => select(f.id, false));
+  const status = f.status === "review" ? `needs review${f.reason ? ": " + f.reason : ""}` : f.status;
+  return el("form", { class: "field" + (f.status === "review" ? " review" : ""), "data-id": f.id,
+                      onsubmit: (e) => { e.preventDefault(); submit(f, input.value); } },
+    el("label", { for: `f${f.id}` }, f.path),
+    el("div", { class: "row" }, input, f.status === "review" ? accept : null, save),
+    el("div", { class: "meta", id: `m${f.id}` }, `confidence ${f.conf.toFixed(2)} · `,
+       el("span", { class: `st-${f.status}` }, status)),
+    err);
+}
+
+function renderFields() {
+  const review = doc.fields.filter(f => f.status === "review");
+  const rest = doc.fields.filter(f => f.status !== "review");
+  $("#fields").replaceChildren(...[
+    el("h2", {}, review.length ? `Needs review (${review.length})` : "Nothing left to review"),
+    review.length ? null : nextButton(),
+    ...review.map(fieldCard),
+    el("details", { open: review.length === 0 }, el("summary", {}, `Other fields (${rest.length})`), ...rest.map(fieldCard)),
+  ].filter(Boolean));
+}
+
+function nextButton() {
+  const next = docs.find(d => d.id !== doc.id && d.needs_review);
+  return next ? el("button", { class: "primary", style: "margin: 4px 12px", onclick: () => openDoc(next.id) },
+                   `Next: ${next.filename} (${next.needs_review})`) : null;
+}
+
+function select(id, focusInput) {
+  selected = id;
+  markSelected();
+  document.querySelector(`.box[data-id="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (focusInput) {
+    const card = document.querySelector(`.field[data-id="${id}"]`);
+    card?.closest("details")?.setAttribute("open", "");
+    card?.querySelector("input")?.focus();
+  }
+}
+
+function markSelected() {
+  document.querySelectorAll(".selected").forEach(n => n.classList.remove("selected"));
+  document.querySelectorAll(`[data-id="${selected}"]`).forEach(n => n.classList.add("selected"));
+}
+
+async function submit(f, value) {
+  const err = $(`#e${f.id}`);
+  err.textContent = "";
+  try {
+    doc = await api(`/fields/${f.id}`, { method: "POST", headers: { "content-type": "application/json" },
+                                          body: JSON.stringify({ value: value === "" ? null : value }) });
+  } catch (e) { err.textContent = e.message; return; }
+  await loadDocs(); renderFields(); renderPages();
+  const next = document.querySelector(".field.review input") || document.querySelector("#fields > button.primary");
+  if (next) next.focus();
+  $("#status").textContent = doc.needs_review ? `${doc.needs_review} left on this document` : "Document fully reviewed";
+}
+
+$("#upload").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const file = $("#file").files[0];
+  const body = new FormData(); body.append("file", file);
+  const btn = e.submitter; btn.disabled = true;
+  $("#status").textContent = `Extracting ${file.name}… (OCR + model, usually 5–15 s)`;
+  try {
+    const d = await api(`/documents?schema=${encodeURIComponent($("#schema").value)}`, { method: "POST", body });
+    $("#status").textContent = `${d.filename}: ${d.needs_review} of ${d.fields.length} fields need review`;
+    await openDoc(d.id);
+  } catch (err) { $("#status").textContent = `Failed: ${err.message}`; }
+  btn.disabled = false;
+});
+
+loadDocs();
+</script>
+</body>
+</html>

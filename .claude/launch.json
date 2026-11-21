@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": ".venv/Scripts/fastapi.exe",
+      "runtimeArgs": ["run", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "ocr",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "ocr_server.ps1"],
+      "port": 8090
+    }
+  ]
+}
